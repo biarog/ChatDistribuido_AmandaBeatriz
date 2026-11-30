@@ -1,0 +1,24 @@
+[project]
+name = "chatdistribuido-amandabeatriz"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Beatriz Rogers", email = "beatrizrogers55@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.1.3",
+    "gunicorn>=27.0.1",
+    "pytest>=9.2.0",
+    "python-dotenv>=1.2.4",
+    "redis>=8.2.0",
+    "requests>=2.34.2",
+]
+
+[project.scripts]
+chatdistribuido-amandabeatriz = "chatdistribuido_amandabeatriz:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
