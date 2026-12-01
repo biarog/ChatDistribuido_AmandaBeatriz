@@ -1,0 +1,129 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Distributed Chat</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<div class="app-container">
+
+    <!-- ROOM SELECTION SIDEBAR -->
+    <aside class="sidebar">
+
+        <header class="sidebar-header">
+            <h1>Distributed Chat</h1>
+            <p>Redis-powered messaging</p>
+        </header>
+
+        <section class="username-section">
+            <label for="username">Your username</label>
+            <input
+                type="text"
+                id="username"
+                placeholder="Enter your username"
+                maxlength="30"
+            >
+        </section>
+
+        <section class="rooms-section">
+            <div class="section-heading">
+                <h2>Chat rooms</h2>
+                <button id="refresh-rooms" title="Refresh rooms">↻</button>
+            </div>
+
+            <ul id="room-list">
+                <!-- Rooms inserted by JavaScript -->
+            </ul>
+
+            <form id="create-room-form">
+                <input
+                    type="text"
+                    id="room-name"
+                    placeholder="New room name"
+                    maxlength="50"
+                    required
+                >
+
+                <button type="submit">Create room</button>
+            </form>
+        </section>
+
+    </aside>
+
+
+    <!-- MAIN CHAT AREA -->
+    <main class="chat-container">
+
+        <header class="chat-header">
+            <div>
+                <h2 id="current-room-name">Welcome!</h2>
+                <p id="room-status">Select a room to start chatting.</p>
+            </div>
+
+            <button id="leave-room" hidden>Leave room</button>
+        </header>
+
+
+        <!-- CHAT CONTENT -->
+        <section id="chat-content" hidden>
+
+            <div class="chat-layout">
+
+                <div class="messages-panel">
+
+                    <div id="messages">
+                        <!-- Messages inserted by JavaScript -->
+                    </div>
+
+                    <form id="message-form">
+                        <input
+                            type="text"
+                            id="message-input"
+                            placeholder="Write a message..."
+                            maxlength="2000"
+                            autocomplete="off"
+                            required
+                        >
+
+                        <button type="submit">Send</button>
+                    </form>
+
+                </div>
+
+
+                <!-- ONLINE USERS -->
+                <aside class="users-panel">
+                    <h3>Online users</h3>
+
+                    <ul id="online-users">
+                        <!-- Online users inserted by JavaScript -->
+                    </ul>
+                </aside>
+
+            </div>
+
+        </section>
+
+        <div id="welcome-message">
+            <h2>Welcome to Distributed Chat!</h2>
+            <p>Create a room or select an existing room to begin.</p>
+        </div>
+
+        <div id="error-message" role="alert"></div>
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+
+</body>
+</html>
