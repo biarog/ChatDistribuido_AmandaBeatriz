@@ -80,12 +80,25 @@ def delete_room(room_id):
 
         r.delete(*message_keys)
 
-    # Delete room data, history, sequence counter.
+    # Delete idempotency records belonging to this room.
+    idempotency_keys = list(
+        r.scan_iter(
+            match=f"room:{room_id}:idempotency:*"
+        )
+    )
+
+    if idempotency_keys:
+        r.delete(*idempotency_keys)
+
+    # Delete room data, messages, presence and event history.
     r.delete(
         f"room:{room_id}",
         f"room:{room_id}:messages",
         f"room:{room_id}:sequence",
-        f"room:{room_id}:events"
+        f"room:{room_id}:presence",
+        f"room:{room_id}:events",
+        f"room:{room_id}:event_sequence",
+        f"room:{room_id}:event_history"
     )
 
     # Remove room ID from the global room set.

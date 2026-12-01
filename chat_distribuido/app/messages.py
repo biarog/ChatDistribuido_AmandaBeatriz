@@ -1,6 +1,7 @@
 import uuid
 import time
 import json
+import hashlib
 
 from app.redis_client import get_redis
 from app.rooms import room_exists
@@ -10,6 +11,21 @@ from flask import current_app
 # Lua script guarantees atomic message creation and deletion, including sequence generation,
 # event creation, and history trimming.
 CREATE_MESSAGE_SCRIPT = """
+-- Check whether this idempotency key has already been used.
+local existing = redis.call('GET', KEYS[7])
+
+if existing then
+    local record = cjson.decode(existing)
+
+    -- Same key, different request body.
+    if record.request ~= ARGV[6] then
+        return {'conflict'}
+    end
+
+    -- Same key, same request body: return the original message.
+    return {'replayed', record.message}
+end
+
 -- Generate the message sequence.
 local seq = redis.call('INCR', KEYS[1])
 
@@ -21,6 +37,7 @@ local username = ARGV[2]
 local text = ARGV[3]
 local timestamp = ARGV[4]
 local max_messages = tonumber(ARGV[5])
+local idempotency_ttl = tonumber(ARGV[7])
 
 local message_key = KEYS[2] .. message_id
 
@@ -44,6 +61,7 @@ local count = redis.call('ZCARD', KEYS[3])
 
 if count > max_messages then
     local excess = count - max_messages
+
     local old_messages = redis.call(
         'ZRANGE',
         KEYS[3],
@@ -79,7 +97,34 @@ local event = cjson.encode({
 redis.call('ZADD', KEYS[6], event_id, event)
 redis.call('PUBLISH', KEYS[4], event)
 
-return {seq, event_id}
+-- Construct the original API message response.
+local message = {
+    id = message_id,
+    username = username,
+    text = text,
+    seq = seq,
+    event_id = event_id,
+    timestamp = timestamp,
+    deleted = false
+}
+
+local message_json = cjson.encode(message)
+
+-- Save the idempotency record with an expiration time.
+local record = cjson.encode({
+    request = ARGV[6],
+    message = message_json
+})
+
+redis.call(
+    'SET',
+    KEYS[7],
+    record,
+    'EX',
+    idempotency_ttl
+)
+
+return {'created', message_json}
 """
 
 DELETE_MESSAGE_SCRIPT = """
@@ -148,42 +193,78 @@ return {
 """
 
 
-def send_message(room_id, username, text):
+def send_message(
+    room_id,
+    username,
+    text,
+    idempotency_key=None,
+    return_replay_status=False
+):
     if not room_exists(room_id):
         return None
 
     r = get_redis()
+
+    # If no key is supplied, generate a unique one.
+    # This preserves compatibility with existing direct calls.
+    if idempotency_key is None:
+        idempotency_key = uuid.uuid4().hex
+
+    # Hash the key so arbitrary client-provided strings
+    # are not used directly in Redis key names.
+    key_hash = hashlib.sha256(
+        idempotency_key.encode("utf-8")
+    ).hexdigest()
+
+    idempotency_redis_key = (
+        f"room:{room_id}:idempotency:{key_hash}"
+    )
+
+    # Represent the request body consistently.
+    request_fingerprint = json.dumps(
+        {
+            "username": username,
+            "text": text
+        },
+        sort_keys=True,
+        separators=(",", ":")
+    )
+
     message_id = uuid.uuid4().hex[:12]
     timestamp = str(time.time())
 
     result = r.eval(
         CREATE_MESSAGE_SCRIPT,
-        6,
+        7,
         f"room:{room_id}:sequence",
         f"room:{room_id}:message:",
         f"room:{room_id}:messages",
         f"room:{room_id}:events",
         f"room:{room_id}:event_sequence",
         f"room:{room_id}:event_history",
+        idempotency_redis_key,
         message_id,
         username,
         text,
         timestamp,
-        current_app.config["MAX_MESSAGES"]
+        current_app.config["MAX_MESSAGES"],
+        request_fingerprint,
+        current_app.config["IDEMPOTENCY_TTL"]
     )
 
-    sequence = int(result[0])
-    event_id = int(result[1])
+    status = result[0]
 
-    return {
-        "id": message_id,
-        "username": username,
-        "text": text,
-        "seq": sequence,
-        "event_id": event_id,
-        "timestamp": timestamp,
-        "deleted": False
-    }
+    if status == "conflict":
+        return (None, False) if return_replay_status else None
+
+    message = json.loads(result[1])
+
+    was_replayed = status == "replayed"
+
+    if return_replay_status:
+        return message, was_replayed
+
+    return message
 
 
 def get_messages(room_id, after_seq=0):

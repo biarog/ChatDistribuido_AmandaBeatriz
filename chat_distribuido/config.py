@@ -8,3 +8,5 @@ class Config:
     REDIS_DB = int(os.getenv("REDIS_DB", 0))
 
     MAX_MESSAGES = int(os.getenv("MAX_MESSAGES", 100))
+
+    IDEMPOTENCY_TTL = int(os.getenv("IDEMPOTENCY_TTL", 86400))

@@ -1,6 +1,18 @@
-from flask import Blueprint, request, jsonify, Response, stream_with_context
+from flask import (
+    Blueprint, 
+    request, 
+    jsonify, 
+    Response, 
+    stream_with_context, 
+    render_template
+)
 
 from app.events import stream_room_events
+
+from app.presence import (
+    send_heartbeat, 
+    get_online_users
+)
 
 from app.rooms import (
     room_exists,
@@ -17,6 +29,11 @@ from app.messages import (
 
 
 main = Blueprint("main", __name__)
+
+
+@main.route("/", methods=["GET"])
+def index():
+    return render_template("index.html")
 
 
 @main.route("/rooms", methods=["POST"])
@@ -73,16 +90,44 @@ def send_message_endpoint(room_id):
     if not isinstance(text, str) or not text.strip():
         return jsonify({"error": "Message text is required"}), 400
 
-    message = send_message(
+    # Read the idempotency key from the request header.
+    idempotency_key = request.headers.get("Idempotency-Key")
+
+    if not idempotency_key or not idempotency_key.strip():
+        return jsonify({
+            "error": "Idempotency-Key header is required"
+        }), 400
+
+    idempotency_key = idempotency_key.strip()
+
+    if len(idempotency_key) > 200:
+        return jsonify({
+            "error": "Idempotency-Key is too long"
+        }), 400
+
+    result = send_message(
         room_id,
         username.strip(),
-        text.strip()
+        text.strip(),
+        idempotency_key=idempotency_key,
+        return_replay_status=True
     )
 
-    if message is None:
+    if result is None:
         return jsonify({"error": "Room not found"}), 404
 
-    return jsonify(message), 201
+    message, was_replayed = result
+
+    if message is None:
+        return jsonify({
+            "error": "Idempotency-Key was already used with a different request body"
+        }), 422
+
+    # First request: 201 Created.
+    # Repeated request: 200 OK with the original message.
+    status_code = 200 if was_replayed else 201
+
+    return jsonify(message), status_code
 
 @main.route(
     "/rooms/<room_id>/messages",
@@ -194,3 +239,35 @@ def room_events_endpoint(room_id):
             "X-Accel-Buffering": "no"
         }
     )
+
+
+@main.route("/rooms/<room_id>/heartbeat", methods=["POST"])
+def heartbeat_endpoint(room_id):
+
+    if not room_exists(room_id):
+        return jsonify({"error": "Room not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+
+    username = data.get("username")
+
+    if not isinstance(username, str) or not username.strip():
+        return jsonify({"error": "Username is required"}), 400
+
+    result = send_heartbeat(room_id, username.strip())
+
+    return jsonify(result), 200
+
+
+@main.route("/rooms/<room_id>/presence", methods=["GET"])
+def presence_endpoint(room_id):
+
+    if not room_exists(room_id):
+        return jsonify({"error": "Room not found"}), 404
+
+    users = get_online_users(room_id)
+
+    return jsonify({
+        "room_id": room_id,
+        "online_users": users
+    }), 200
