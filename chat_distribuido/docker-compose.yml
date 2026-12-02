@@ -1,0 +1,50 @@
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: chat-redis
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  flask1:
+    build:
+      context: ..
+      dockerfile: chat_distribuido/Dockerfile
+    container_name: chat-flask-1
+    ports:
+      - "5001:5000"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      MAX_MESSAGES: 100
+      IDEMPOTENCY_TTL: 86400
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  flask2:
+    build:
+      context: ..
+      dockerfile: chat_distribuido/Dockerfile
+    container_name: chat-flask-2
+    ports:
+      - "5002:5000"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      MAX_MESSAGES: 100
+      IDEMPOTENCY_TTL: 86400
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redis_data:
