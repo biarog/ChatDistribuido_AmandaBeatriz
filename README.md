@@ -1,44 +1,44 @@
-# Distributed Chat Application
+# Aplicação de Chat Distribuído
 
-A distributed real-time chat application developed as a final project for the Distributed Systems course.
+Uma aplicação de chat distribuído em tempo real, desenvolvida como projeto final da disciplina de Sistemas Distribuídos.
 
-The application uses **Flask**, **Redis**, **Server-Sent Events (SSE)**, **Docker**, and **Kubernetes** to provide communication between users connected to different application instances.
+A aplicação utiliza **Flask**, **Redis**, **Server-Sent Events (SSE)**, **Docker** e **Kubernetes** para permitir a comunicação entre usuários conectados a diferentes instâncias da aplicação.
 
-## Table of Contents
+## Sumário
 
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Technologies](#technologies)
-- [Features](#features)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-- [Running with Docker Compose](#running-with-docker-compose)
-- [API Endpoints](#api-endpoints)
-- [Distributed Message Handling](#distributed-message-handling)
-- [Presence Management](#presence-management)
-- [Testing](#testing)
-- [Kubernetes Deployment](#kubernetes-deployment)
-- [Limitations](#limitations)
+- [Visão geral](#visão-geral)
+- [Arquitetura](#arquitetura)
+- [Tecnologias](#tecnologias)
+- [Funcionalidades](#funcionalidades)
+- [Estrutura do projeto](#estrutura-do-projeto)
+- [Primeiros passos](#primeiros-passos)
+- [Execução com Docker Compose](#execução-com-docker-compose)
+- [Endpoints da API](#endpoints-da-api)
+- [Gerenciamento distribuído de mensagens](#gerenciamento-distribuído-de-mensagens)
+- [Gerenciamento de presença](#gerenciamento-de-presença)
+- [Testes](#testes)
+- [Implantação no Kubernetes](#implantação-no-kubernetes)
+- [Limitações](#limitações)
 
-## Overview
+## Visão geral
 
-This project implements a distributed chat system in which multiple Flask application instances share a Redis database.
+Este projeto implementa um sistema de chat distribuído no qual várias instâncias da aplicação Flask compartilham um banco de dados Redis.
 
-Users can create chat rooms, send and delete messages, receive real-time events, and monitor other users' online status.
+Os usuários podem criar salas de bate-papo, enviar e excluir mensagens, receber eventos em tempo real e acompanhar o status online de outros usuários.
 
-The main objective is to demonstrate distributed application concepts, including:
+O principal objetivo é demonstrar conceitos de aplicações distribuídas, incluindo:
 
-- Shared state between application replicas.
-- Inter-instance communication.
-- Atomic operations and message sequencing.
-- Idempotent requests.
-- Real-time event delivery.
-- Distributed user presence management.
-- Container orchestration and horizontal scaling.
+- Estado compartilhado entre réplicas da aplicação.
+- Comunicação entre instâncias.
+- Operações atômicas e sequenciamento de mensagens.
+- Requisições idempotentes.
+- Entrega de eventos em tempo real.
+- Gerenciamento distribuído da presença dos usuários.
+- Orquestração de contêineres e escalabilidade horizontal.
 
-## Architecture
+## Arquitetura
 
-The application follows a multi-instance architecture.
+A aplicação segue uma arquitetura com múltiplas instâncias.
 
 ```text
                     Clients
@@ -59,88 +59,88 @@ The application follows a multi-instance architecture.
              +---------+---------+
 ```
 
-All Flask instances connect to the same Redis service.
+Todas as instâncias do Flask se conectam ao mesmo serviço Redis.
 
-Redis is responsible for storing shared application state and distributing events through Pub/Sub.
+O Redis é responsável por armazenar o estado compartilhado da aplicação e distribuir eventos por meio de Pub/Sub.
 
-When a client sends a message to one Flask instance, the message is stored in Redis and published to the room's event channel. Other Flask instances receive the event and forward it to their connected clients through SSE.
+Quando um cliente envia uma mensagem para uma instância do Flask, a mensagem é armazenada no Redis e publicada no canal de eventos da sala. As outras instâncias do Flask recebem o evento e o encaminham aos clientes conectados a elas por meio de SSE.
 
-This allows users connected to different replicas to communicate without requiring direct communication between Flask instances.
+Isso permite que usuários conectados a réplicas diferentes se comuniquem sem exigir comunicação direta entre as instâncias do Flask.
 
-## Technologies
+## Tecnologias
 
-| Technology | Purpose |
+| Tecnologia | Finalidade |
 |---|---|
-| Python 3.12 | Application language |
-| Flask | HTTP API and web application |
-| Redis 7 | Shared storage and Pub/Sub |
-| Redis Lua scripts | Atomic distributed operations |
-| Server-Sent Events | Real-time event delivery |
-| Gunicorn | Production WSGI server |
-| Docker | Containerization |
-| Docker Compose | Local multi-container environment |
-| Kubernetes | Container orchestration |
-| Minikube | Local Kubernetes cluster |
-| pytest | Automated testing |
-| uv | Python dependency and environment management |
+| Python 3.12 | Linguagem da aplicação |
+| Flask | API HTTP e aplicação web |
+| Redis 7 | Armazenamento compartilhado e Pub/Sub |
+| Scripts Lua do Redis | Operações distribuídas atômicas |
+| Server-Sent Events | Entrega de eventos em tempo real |
+| Gunicorn | Servidor WSGI para produção |
+| Docker | Contêineres |
+| Docker Compose | Ambiente local com múltiplos contêineres |
+| Kubernetes | Orquestração de contêineres |
+| Minikube | Cluster Kubernetes local |
+| pytest | Testes automatizados |
+| uv | Gerenciamento de dependências e ambientes Python |
 
-## Features
+## Funcionalidades
 
-### Chat rooms
+### Salas de bate-papo
 
-- Create rooms with unique identifiers.
-- List existing rooms.
-- Delete rooms.
-- Retrieve room message history.
+- Criar salas com identificadores únicos.
+- Listar salas existentes.
+- Excluir salas.
+- Recuperar o histórico de mensagens das salas.
 
-### Messaging
+### Mensagens
 
-- Send messages to chat rooms.
-- Assign sequential message numbers.
-- Retrieve message history.
-- Retrieve messages after a given sequence number.
-- Delete messages using logical deletion (tombstones).
+- Enviar mensagens para salas de bate-papo.
+- Atribuir números sequenciais às mensagens.
+- Recuperar o histórico de mensagens.
+- Recuperar mensagens posteriores a um determinado número de sequência.
+- Excluir mensagens por meio de exclusão lógica (tombstones).
 
-Deleted messages retain their sequence number and deletion information, allowing clients to maintain consistent histories.
+As mensagens excluídas mantêm seu número de sequência e as informações de exclusão, permitindo que os clientes mantenham históricos consistentes.
 
-### Real-time communication
+### Comunicação em tempo real
 
-The application uses Redis Pub/Sub and Server-Sent Events.
+A aplicação utiliza Redis Pub/Sub e Server-Sent Events.
 
-Clients connect to:
+Os clientes se conectam a:
 
 `GET /rooms/{room_id}/events`
 
-The SSE endpoint supports event replay using event IDs and the `Last-Event-ID` header.
+O endpoint SSE oferece suporte à reprodução de eventos usando IDs de eventos e o cabeçalho `Last-Event-ID`.
 
-Supported events include:
+Os eventos suportados incluem:
 
 - `message`
 - `delete`
 - `online`
 - `offline`
 
-### Idempotency
+### Idempotência
 
-Message creation requires an `Idempotency-Key` header.
+A criação de mensagens exige um cabeçalho `Idempotency-Key`.
 
-The same key and request body return the original message instead of creating another one.
+A mesma chave e o mesmo corpo de requisição retornam a mensagem original, em vez de criar outra.
 
-Reusing a key with a different request body returns HTTP `422`.
+A reutilização de uma chave com um corpo de requisição diferente retorna HTTP `422`.
 
-This prevents duplicate messages when clients retry requests.
+Isso evita mensagens duplicadas quando os clientes repetem requisições.
 
-### User presence
+### Presença dos usuários
 
-Clients periodically send heartbeat requests to indicate that they are online.
+Os clientes enviam requisições de heartbeat periodicamente para indicar que estão online.
 
-The heartbeat interval is 10 seconds, and the presence timeout is 30 seconds.
+O intervalo do heartbeat é de 10 segundos, e o tempo limite de presença é de 30 segundos.
 
-When a user stops sending heartbeats and expires, the application removes their presence and broadcasts an `offline` event.
+Quando um usuário deixa de enviar heartbeats e seu prazo expira, a aplicação remove sua presença e transmite um evento `offline`.
 
-Atomic Redis operations prevent multiple application instances from generating duplicate offline notifications for the same expiration.
+As operações atômicas do Redis impedem que várias instâncias da aplicação gerem notificações `offline` duplicadas para a mesma expiração.
 
-## Project Structure
+## Estrutura do projeto
 
 ```text
 ChatDistribuido_AmandaBeatriz/
@@ -183,34 +183,34 @@ ChatDistribuido_AmandaBeatriz/
     └── run.py
 ```
 
-## Getting Started
+## Primeiros passos
 
-### Prerequisites
+### Pré-requisitos
 
-Install the following tools:
+Instale as seguintes ferramentas:
 
 - Python 3.12
 - uv
 - Docker
 - Docker Compose
 - kubectl
-- Minikube (for local Kubernetes deployment)
+- Minikube (para implantação local do Kubernetes)
 
-### Install dependencies
+### Instalar dependências
 
-From the repository root:
+A partir da raiz do repositório:
 
 ```bash
 uv sync
 ```
 
-This installs the dependencies declared in `pyproject.toml` and uses `uv.lock` to reproduce the environment.
+Isso instala as dependências declaradas em `pyproject.toml` e utiliza `uv.lock` para reproduzir o ambiente.
 
-### Run Redis locally
+### Executar o Redis localmente
 
-The application expects Redis to be available at `localhost:6379` by default.
+Por padrão, a aplicação espera que o Redis esteja disponível em `localhost:6379`.
 
-For example, using Docker:
+Por exemplo, utilizando Docker:
 
 ```bash
 docker run -d \
@@ -219,72 +219,72 @@ docker run -d \
     redis:7-alpine
 ```
 
-### Run the Flask application
+### Executar a aplicação Flask
 
-From the `chat_distribuido` directory:
+A partir do diretório `chat_distribuido`:
 
 ```bash
 uv run python run.py --port 5000
 ```
 
-The application will be available at:
+A aplicação estará disponível em:
 
 `http://localhost:5000`
 
-## Running with Docker Compose
+## Execução com Docker Compose
 
-Docker Compose starts one Redis container and two Flask application instances.
+O Docker Compose inicia um contêiner Redis e duas instâncias da aplicação Flask.
 
-From the repository root:
+A partir da raiz do repositório:
 
 ```bash
 docker-compose -f chat_distribuido/docker-compose.yml up -d --build
 ```
 
-Check the running containers:
+Verifique os contêineres em execução:
 
 ```bash
 docker-compose -f chat_distribuido/docker-compose.yml ps
 ```
 
-The application instances are available at:
+As instâncias da aplicação estarão disponíveis em:
 
-| Instance | Address |
+| Instância | Endereço |
 |---|---|
 | Flask 1 | http://localhost:5001 |
 | Flask 2 | http://localhost:5002 |
 
-Both instances connect to the same Redis container.
+As duas instâncias se conectam ao mesmo contêiner Redis.
 
-Stop the environment:
+Interrompa o ambiente:
 
 ```bash
 docker-compose -f chat_distribuido/docker-compose.yml down
 ```
 
-To also remove the Redis persistent volume:
+Para também remover o volume persistente do Redis:
 
 ```bash
 docker-compose -f chat_distribuido/docker-compose.yml down -v
 ```
 
-## API Endpoints
+## Endpoints da API
 
-All endpoints use JSON unless otherwise specified.
+Todos os endpoints utilizam JSON, salvo indicação em contrário.
 
-| Method | Endpoint | Description |
+| Método | Endpoint | Descrição |
 |---|---|---|
-| POST | `/rooms` | Create a room |
-| GET | `/rooms` | List rooms |
-| DELETE | `/rooms/{room_id}` | Delete a room |
-| POST | `/rooms/{room_id}/messages` | Send a message |
-| GET | `/rooms/{room_id}/messages` | Retrieve message history |
-| DELETE | `/rooms/{room_id}/messages/{message_id}` | Delete a message |
-| GET | `/rooms/{room_id}/events` | Subscribe to real-time events |
-| POST | `/rooms/{room_id}/heartbeat` | Send a presence heartbeat |
-| GET | `/rooms/{room_id}/presence` | Retrieve online users |
+| POST | `/rooms` | Criar uma sala |
+| GET | `/rooms` | Listar salas |
+| DELETE | `/rooms/{room_id}` | Excluir uma sala |
+| POST | `/rooms/{room_id}/messages` | Enviar uma mensagem |
+| GET | `/rooms/{room_id}/messages` | Recuperar o histórico de mensagens |
+| DELETE | `/rooms/{room_id}/messages/{message_id}` | Excluir uma mensagem |
+| GET | `/rooms/{room_id}/events` | Inscrever-se para receber eventos em tempo real |
+| POST | `/rooms/{room_id}/heartbeat` | Enviar um heartbeat de presença |
+| GET | `/rooms/{room_id}/presence` | Recuperar a lista de usuários online |
 
-### Create a room
+### Criar uma sala
 
 ```bash
 curl -X POST http://localhost:5001/rooms \
@@ -292,7 +292,7 @@ curl -X POST http://localhost:5001/rooms \
     -d '{"name":"General"}'
 ```
 
-### Send a message
+### Enviar uma mensagem
 
 ```bash
 curl -X POST http://localhost:5001/rooms/ROOM_ID/messages \
@@ -301,25 +301,25 @@ curl -X POST http://localhost:5001/rooms/ROOM_ID/messages \
     -d '{"username":"Alice","text":"Hello!"}'
 ```
 
-### Retrieve message history
+### Recuperar o histórico de mensagens
 
 ```bash
 curl http://localhost:5001/rooms/ROOM_ID/messages
 ```
 
-To retrieve messages after a sequence number:
+Para recuperar mensagens posteriores a um número de sequência:
 
 ```bash
 curl "http://localhost:5001/rooms/ROOM_ID/messages?after_seq=10"
 ```
 
-### Subscribe to events
+### Inscrever-se para receber eventos
 
 ```bash
 curl -N http://localhost:5001/rooms/ROOM_ID/events
 ```
 
-### Send a heartbeat
+### Enviar um heartbeat
 
 ```bash
 curl -X POST http://localhost:5001/rooms/ROOM_ID/heartbeat \
@@ -327,96 +327,96 @@ curl -X POST http://localhost:5001/rooms/ROOM_ID/heartbeat \
     -d '{"username":"Alice"}'
 ```
 
-### Retrieve online users
+### Recuperar usuários online
 
 ```bash
 curl http://localhost:5001/rooms/ROOM_ID/presence
 ```
 
-## Distributed Message Handling
+## Gerenciamento distribuído de mensagens
 
-Redis is used as the shared state and coordination layer.
+O Redis é utilizado como camada de estado compartilhado e coordenação.
 
-The application uses Redis data structures to manage:
+A aplicação utiliza estruturas de dados do Redis para gerenciar:
 
-- Room metadata.
-- Message history.
-- Message sequence numbers.
-- Event sequence numbers and event history.
-- User presence.
-- Idempotency records.
+- Metadados das salas.
+- Histórico de mensagens.
+- Números de sequência das mensagens.
+- Números de sequência dos eventos e histórico de eventos.
+- Presença dos usuários.
+- Registros de idempotência.
 
-Lua scripts are used for critical operations that must execute atomically.
+Scripts Lua são utilizados em operações críticas que precisam ser executadas atomicamente.
 
-Message creation combines sequence assignment, message storage, event-history insertion, and event publication into one atomic operation.
+A criação de mensagens combina a atribuição de sequência, o armazenamento da mensagem, a inserção no histórico de eventos e a publicação do evento em uma única operação atômica.
 
-This prevents concurrent requests handled by different Flask instances from assigning conflicting sequence numbers or publishing incomplete message events.
+Isso impede que requisições simultâneas, processadas por diferentes instâncias do Flask, atribuam números de sequência conflitantes ou publiquem eventos de mensagem incompletos.
 
-Redis Pub/Sub distributes events between application replicas.
+O Redis Pub/Sub distribui eventos entre as réplicas da aplicação.
 
-## Presence Management
+## Gerenciamento de presença
 
-Each client periodically sends a heartbeat every 10 seconds.
+Cada cliente envia periodicamente um heartbeat a cada 10 segundos.
 
-The application stores each user's last-seen timestamp in a Redis sorted set. Users who do not send a heartbeat within 30 seconds are considered offline.
+A aplicação armazena o registro de data e hora da última atividade de cada usuário em um conjunto ordenado do Redis. Usuários que não enviam um heartbeat em até 30 segundos são considerados offline.
 
-Expired users are detected through two mechanisms:
+Os usuários expirados são detectados por meio de dois mecanismos:
 
-- On-demand cleanup when the online-user list is requested.
-- An optional background cleanup worker implemented in `scripts/presence_cleanup.py`, which checks registered rooms every 5 seconds.
+- Limpeza sob demanda, quando a lista de usuários online é solicitada.
+- Um processo opcional de limpeza em segundo plano, implementado em `scripts/presence_cleanup.py`, que verifica as salas registradas a cada 5 segundos.
 
-The background worker is not automatically started by Docker Compose and must be launched separately:
+O processo em segundo plano não é iniciado automaticamente pelo Docker Compose e deve ser iniciado separadamente:
 
 ```bash
 uv run python scripts/presence_cleanup.py
 ```
 
-An atomic Redis operation ensures that only one cleanup operation removes an expired user and publishes the corresponding offline event.
+Uma operação atômica do Redis garante que apenas uma operação de limpeza remova um usuário expirado e publique o evento `offline` correspondente.
 
-## Testing
+## Testes
 
-The project includes automated tests for room management, messaging, idempotency, concurrent operations, presence, and SSE integration.
+O projeto inclui testes automatizados para gerenciamento de salas, mensagens, idempotência, operações concorrentes, presença e integração com SSE.
 
-Run the test suite from the repository root:
+Execute a suíte de testes a partir da raiz do repositório:
 
 ```bash
 uv run pytest chat_distribuido/tests -v
 ```
 
-The test suite includes:
+A suíte de testes inclui:
 
-- Room creation, listing, and deletion.
-- Message creation, retrieval, and deletion.
-- Message sequence consistency.
-- Idempotency and request replay.
-- Concurrent message creation.
-- Concurrent requests using the same idempotency key.
-- Heartbeat registration and expiration.
-- Duplicate offline-event prevention.
-- Cross-instance SSE message, deletion, and presence delivery.
+- Criação, listagem e exclusão de salas.
+- Criação, recuperação e exclusão de mensagens.
+- Consistência da sequência de mensagens.
+- Idempotência e repetição de requisições.
+- Criação concorrente de mensagens.
+- Requisições concorrentes utilizando a mesma chave de idempotência.
+- Registro e expiração de heartbeats.
+- Prevenção de eventos `offline` duplicados.
+- Entrega de mensagens, exclusões e eventos de presença por SSE entre diferentes instâncias.
 
-### SSE integration test
+### Teste de integração SSE
 
-The SSE integration test requires two running Flask instances.
+O teste de integração SSE exige duas instâncias do Flask em execução.
 
-Set the instance URLs:
+Defina as URLs das instâncias:
 
 ```bash
 export CHAT_INSTANCE_1_URL=http://localhost:5001
 export CHAT_INSTANCE_2_URL=http://localhost:5002
 ```
 
-Run:
+Execute:
 
 ```bash
 uv run pytest chat_distribuido/tests/test_sse.py -v -s
 ```
 
-### Distributed load test
+### Teste de carga distribuído
 
-The load test distributes concurrent message requests across the supplied Flask instances.
+O teste de carga distribui requisições concorrentes de mensagens entre as instâncias Flask fornecidas.
 
-From the `chat_distribuido` directory:
+A partir do diretório `chat_distribuido`:
 
 ```bash
 uv run python scripts/load_test.py \
@@ -425,63 +425,63 @@ uv run python scripts/load_test.py \
     --workers 20
 ```
 
-The script verifies:
+O script verifica:
 
-- Successful HTTP responses.
-- Stored message count.
-- Sequence continuity.
-- Unique message IDs.
-- Message content consistency.
-- History retrieval through another application instance.
+- Respostas HTTP bem-sucedidas.
+- Quantidade de mensagens armazenadas.
+- Continuidade da sequência.
+- IDs de mensagens únicos.
+- Consistência do conteúdo das mensagens.
+- Recuperação do histórico por meio de outra instância da aplicação.
 
-### Demonstration script
+### Script de demonstração
 
-With Docker Compose running, execute:
+Com o Docker Compose em execução, execute:
 
 ```bash
 cd chat_distribuido
 ./scripts/demo.sh
 ```
 
-The script demonstrates:
+O script demonstra:
 
-1. Room creation.
-2. Two simultaneous SSE connections.
-3. Message delivery between Flask instances.
-4. Message deletion propagation.
-5. Online presence notification.
-6. Heartbeat expiration and offline notification.
+1. Criação de uma sala.
+2. Duas conexões SSE simultâneas.
+3. Entrega de mensagens entre instâncias do Flask.
+4. Propagação da exclusão de mensagens.
+5. Notificação de presença online.
+6. Expiração do heartbeat e notificação de usuário offline.
 
-## Kubernetes Deployment
+## Implantação no Kubernetes
 
-The Kubernetes configuration includes:
+A configuração do Kubernetes inclui:
 
-- Redis Deployment with one replica.
-- Flask Deployment starting with two replicas.
-- Flask ClusterIP Service.
-- Redis ClusterIP Service.
-- ConfigMap for application configuration.
-- Readiness and liveness probes.
-- Resource requests and limits.
+- Deployment do Redis com uma réplica.
+- Deployment do Flask iniciado com duas réplicas.
+- Service ClusterIP do Flask.
+- Service ClusterIP do Redis.
+- ConfigMap para a configuração da aplicação.
+- Verificações de prontidão (readiness) e atividade (liveness).
+- Solicitações e limites de recursos.
 - Horizontal Pod Autoscaler.
 
-The Flask Deployment uses the image `chat-distribuido:1.0`.
+O Deployment do Flask utiliza a imagem `chat-distribuido:1.0`.
 
-The Horizontal Pod Autoscaler uses CPU utilization as its scaling metric, targeting 70% average CPU utilization. It maintains at least two Flask replicas and can scale up to five replicas.
+O Horizontal Pod Autoscaler utiliza a utilização da CPU como métrica de escalabilidade, com uma meta de utilização média de 70%. Ele mantém pelo menos duas réplicas do Flask e pode escalar até cinco réplicas.
 
-Redis runs independently in its own Deployment and is accessed by Flask through the Kubernetes Service named `redis`.
+O Redis é executado de forma independente em seu próprio Deployment e é acessado pelo Flask por meio do Service do Kubernetes chamado `redis`.
 
-The current Redis Deployment uses a single replica.
+O Deployment atual do Redis utiliza uma única réplica.
 
-### Start Minikube
+### Iniciar o Minikube
 
 ```bash
 minikube start
 ```
 
-### Build the application image
+### Construir a imagem da aplicação
 
-From the repository root:
+A partir da raiz do repositório:
 
 ```bash
 docker build \
@@ -490,86 +490,86 @@ docker build \
     .
 ```
 
-Load the image into Minikube:
+Carregue a imagem no Minikube:
 
 ```bash
 minikube image load chat-distribuido:1.0
 ```
 
-### Apply Kubernetes manifests
+### Aplicar os manifests do Kubernetes
 
 ```bash
 kubectl apply -f chat_distribuido/k8s/
 ```
 
-Check the Pods:
+Verifique os Pods:
 
 ```bash
 kubectl get pods
 ```
 
-Check the Services:
+Verifique os Services:
 
 ```bash
 kubectl get services
 ```
 
-Check the deployments:
+Verifique os Deployments:
 
 ```bash
 kubectl get deployments
 ```
 
-### Access the application
+### Acessar a aplicação
 
-Forward the Flask Service port:
+Redirecione a porta do Service do Flask:
 
 ```bash
 kubectl port-forward service/flask 8080:80
 ```
 
-The application will be available at:
+A aplicação estará disponível em:
 
 `http://localhost:8080`
 
 ### Horizontal Pod Autoscaler
 
-The HPA automatically adjusts the number of Flask replicas based on CPU utilization.
+O HPA ajusta automaticamente o número de réplicas do Flask com base na utilização da CPU.
 
-Check its status:
+Verifique seu status:
 
 ```bash
 kubectl get hpa
 ```
 
-Inspect resource usage:
+Inspecione o uso de recursos:
 
 ```bash
 kubectl top pods
 ```
 
-The configured minimum and maximum replica counts are defined in `chat_distribuido/k8s/hpa.yaml`.
+As quantidades mínima e máxima de réplicas configuradas estão definidas em `chat_distribuido/k8s/hpa.yaml`.
 
-## Limitations
+## Limitações
 
-### Redis availability
+### Disponibilidade do Redis
 
-Redis is a shared dependency and therefore represents a single point of failure in the current deployment.
+O Redis é uma dependência compartilhada e, portanto, representa um ponto único de falha na implantação atual.
 
-If Redis becomes unavailable, Flask instances cannot access shared application state or coordinate events.
+Se o Redis ficar indisponível, as instâncias do Flask não poderão acessar o estado compartilhado da aplicação nem coordenar eventos.
 
-The current Kubernetes configuration uses a single Redis replica and does not implement Redis high availability or automatic failover.
+A configuração atual do Kubernetes utiliza uma única réplica do Redis e não implementa alta disponibilidade do Redis nem failover automático.
 
-### Event delivery
+### Entrega de eventos
 
-Redis Pub/Sub provides event distribution to connected subscribers. Event history is also stored in Redis to support replay when clients reconnect.
+O Redis Pub/Sub distribui eventos para os assinantes conectados. O histórico de eventos também é armazenado no Redis para permitir a reprodução quando os clientes se reconectam.
 
-### Authentication
+### Autenticação
 
-The current application identifies users by their supplied usernames. It does not implement a complete authentication or authorization system.
+A aplicação atual identifica os usuários pelos nomes de usuário informados. Ela não implementa um sistema completo de autenticação ou autorização.
 
 ---
 
-**Course:** Distributed Systems  
-**Project:** Distributed Chat Application  
-**Main technologies:** Flask, Redis, Docker, Kubernetes
+**Curso:** Sistemas Distribuídos  
+**Projeto:** Aplicação de Chat Distribuído  
+**Principais tecnologias:** Flask, Redis, Docker, Kubernetes
